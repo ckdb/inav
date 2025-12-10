@@ -129,6 +129,7 @@ typedef struct gpsSolutionData_s {
         bool validVelD;
         bool validEPE;      // EPH/EPV values are valid - actual accuracy
         bool validTime;
+        bool validHeadVeh;
     } flags;
 
     gpsFixType_e fixType;
@@ -139,6 +140,7 @@ typedef struct gpsSolutionData_s {
 
     int16_t groundSpeed;
     int16_t groundCourse;
+    int16_t headVeh;
 
     uint16_t eph;   // horizontal accuracy (cm)
     uint16_t epv;   // vertical accuracy (cm)

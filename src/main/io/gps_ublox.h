@@ -58,6 +58,8 @@ STATIC_ASSERT(MAX_UBLOX_PAYLOAD_SIZE >= 256, ubx_size_too_small);
 #define UBX_FIXMODE_3D_ONLY 2
 #define UBX_FIXMODE_AUTO    3
 
+#define NAV_PVT_FLAG_HEAD_VEH_VALID       (1 << 5)
+
 #define UBX_VALID_GPS_DATE(valid) (valid & 1 << 0)
 #define UBX_VALID_GPS_TIME(valid) (valid & 1 << 1)
 #define UBX_VALID_GPS_DATE_TIME(valid) (UBX_VALID_GPS_DATE(valid) && UBX_VALID_GPS_TIME(valid))
@@ -440,8 +442,14 @@ typedef struct {
     uint32_t speed_accuracy;
     uint32_t heading_accuracy;
     uint16_t position_DOP;
-    uint16_t reserved2;
-    uint16_t reserved3;
+    // uint16_t reserved2;
+    // uint16_t reserved3;
+    uint16_t  flags3;     //        Additional flags (NavPvtFlag3)
+    uint8_t   reserved2[4];  //        Reserved
+    int32_t   headVeh;    //  deg   Heading of vehicle (2-D), this is only valid when headVehValid is set,
+                              //        otherwise the output is set to the heading of motion (1e-5)
+    int16_t   magDec;     //  deg   Magnetic declination. Only supported in ADR 4.10 and later. (1e-2)
+    uint16_t  magAcc;     //  deg   Magnetic declination accuracy. Only supported in ADR 4.10 and later. (1e-2)
 } ubx_nav_pvt;
 
 #define UBX_MON_GNSS_GPS_MASK       (1 << 0)

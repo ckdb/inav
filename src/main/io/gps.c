@@ -36,6 +36,10 @@
 #include "config/parameter_group_ids.h"
 
 #include "drivers/compass/compass.h"
+#include "sensors/compass.h"
+#ifdef USE_FAKE_MAG
+#include "drivers/compass/compass_fake.h"
+#endif
 #include "drivers/light_led.h"
 #include "drivers/serial.h"
 #include "drivers/system.h"
@@ -90,6 +94,38 @@ gpsStatistics_t   gpsStats;
 //and use it in the rest of code.
 gpsSolutionData_t gpsSolDRV;  //filled by driver
 gpsSolutionData_t gpsSol;     //used in the rest of the code
+
+#if defined(USE_FAKE_MAG)
+static bool headVehHeadingSeeded = false;
+static void gpsUpdateFakeMagnetometer(bool timeout)
+{
+    if (detectedSensors[SENSOR_INDEX_MAG] != MAG_FAKE) {
+        return;
+    }
+
+    if (timeout || !gpsSol.flags.validHeadVeh) {
+        headVehHeadingSeeded = false;
+        return;
+    }
+
+    if (!headVehHeadingSeeded) {
+        imuForceHeading(gpsSol.headVeh);
+        headVehHeadingSeeded = true;
+    }
+
+    // headVeh is in decidegrees relative to true North. Convert to magnetic heading (body frame expects magnetic).
+    const int16_t decl = compassConfig()->mag_declination; // dddmm
+    const float declDeg = (float)(decl / 100) + ((float)(decl % 100) / 60.0f);
+    const float headingDeg = (float)gpsSol.headVeh / 10.0f;
+    const float headingMagRad = DEGREES_TO_RADIANS(headingDeg - declDeg);
+    const float magnitude = 1024.0f;
+    // Body-frame measurement of magnetic North is Earth North rotated by -heading
+    const int16_t magX = lrintf(magnitude * cos_approx(headingMagRad));
+    const int16_t magY = lrintf(-magnitude * sin_approx(headingMagRad));
+
+    fakeMagSet(magX, magY, 0);
+}
+#endif
 
 // Map gpsBaudRate_e index to baudRate_e
 baudRate_e gpsToSerialBaudRate[GPS_BAUDRATE_COUNT] = { BAUD_115200, BAUD_57600, BAUD_38400, BAUD_19200, BAUD_9600, BAUD_230400, BAUD_460800, BAUD_921600 };
@@ -403,6 +439,10 @@ void gpsProcessNewSolutionData(bool timeout)
 
     // Toggle heartbeat
     gpsSol.flags.gpsHeartbeat = !gpsSol.flags.gpsHeartbeat;
+
+#if defined(USE_FAKE_MAG)
+    gpsUpdateFakeMagnetometer(timeout);
+#endif
 }
 
 static void gpsResetSolution(gpsSolutionData_t* gpsSol)
@@ -418,6 +458,21 @@ static void gpsResetSolution(gpsSolutionData_t* gpsSol)
     gpsSol->flags.validVelD = false;
     gpsSol->flags.validEPE = false;
     gpsSol->flags.validTime = false;
+    gpsSol->flags.validHeadVeh = false;
+    gpsSol->flags.hasNewData = false;
+    gpsSol->flags.gpsHeartbeat = false;
+
+    gpsSol->llh.lat = 0;
+    gpsSol->llh.lon = 0;
+    gpsSol->llh.alt = 0;
+
+    gpsSol->groundSpeed = 0;
+    gpsSol->groundCourse = 0;
+    gpsSol->headVeh = 0;
+
+    gpsSol->velNED[X] = 0;
+    gpsSol->velNED[Y] = 0;
+    gpsSol->velNED[Z] = 0;
 }
 
 void gpsTryEstimateOnTimeout(void)

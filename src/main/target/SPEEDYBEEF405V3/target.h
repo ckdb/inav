@@ -99,6 +99,7 @@
 
 // Mag
 #define USE_MAG
+#define USE_FAKE_MAG
 #define MAG_I2C_BUS             BUS_I2C2 
 #define USE_MAG_ALL
 

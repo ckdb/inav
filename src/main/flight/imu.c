@@ -346,6 +346,50 @@ static float imuCalculateMcCogWeight(void)
     return wCoG;
 }
 
+#if defined(USE_MAG)
+static bool imuCalculateCompassHeadingCentidegrees(int32_t *headingCd)
+{
+    if (!sensors(SENSOR_MAG) || !compassIsHealthy() || !compassIsCalibrationComplete() || !compassIsReady()) {
+        return false;
+    }
+
+    fpVector3_t measuredMagBF = { .v = { mag.magADC[X], mag.magADC[Y], mag.magADC[Z] } };
+    fpVector3_t magEF;
+    quaternionRotateVectorInv(&magEF, &measuredMagBF, &orientation);   // BF -> EF
+    magEF.z = 0.0f;
+
+    if (magEF.x == 0.0f && magEF.y == 0.0f) {
+        return false;
+    }
+
+    const int16_t decl = compassConfig()->mag_declination; // dddmm
+    const float declDeg = (float)(decl / 100) + ((float)(decl % 100) / 60.0f);
+    const float headingDeg = RADIANS_TO_DEGREES(atan2_approx(magEF.y, magEF.x)) + declDeg;
+
+    *headingCd = wrap_36000(lrintf(headingDeg * 100.0f));
+    return true;
+}
+
+static void imuForceHeadingDuringPoshold(void)
+{
+    if (!ARMING_FLAG(ARMED) || !FLIGHT_MODE(NAV_POSHOLD_MODE)) {
+        return;
+    }
+
+    int32_t compassHeadingCd;
+    if (!imuCalculateCompassHeadingCentidegrees(&compassHeadingCd)) {
+        return;
+    }
+
+    const int32_t imuHeadingCd = wrap_36000(DECIDEGREES_TO_CENTIDEGREES(attitude.values.yaw));
+    const int32_t headingErrorCd = ABS(wrap_18000(imuHeadingCd - compassHeadingCd));
+
+    if (headingErrorCd > DEGREES_TO_CENTIDEGREES(10)) {
+        imuForceHeading((int16_t)lrintf(CENTIDEGREES_TO_DECIDEGREES(compassHeadingCd)));
+    }
+}
+#endif
+
 static void imuMahonyAHRSupdate(float dt, const fpVector3_t * gyroBF, const fpVector3_t * accBF, const fpVector3_t * magBF, bool useCOG, float courseOverGround, float accWScaler, float magWScaler)
 {
     STATIC_FASTRAM fpVector3_t vGyroDriftEstimate = { 0 };
@@ -865,6 +909,9 @@ void imuUpdateAttitude(timeUs_t currentTimeUs)
         accGetMeasuredAcceleration(&imuMeasuredAccelBF);  // Calculate accel in body frame in cm/s/s
         imuCheckVibrationLevels();
         imuCalculateEstimatedAttitude(dT);  // Update attitude estimate
+#if defined(USE_MAG)
+        //imuForceHeadingDuringPoshold();
+#endif
     } else {
         acc.accADCf[X] = 0.0f;
         acc.accADCf[Y] = 0.0f;
@@ -899,3 +946,9 @@ void imuSetAttitudeRPY(int16_t roll, int16_t pitch, int16_t yaw)
 }
 #endif
 
+void imuForceHeading(int16_t headingDeciDegrees)
+{
+    imuComputeQuaternionFromRPY(attitude.values.roll, attitude.values.pitch, headingDeciDegrees);
+    resetHeadingHoldTarget(DECIDEGREES_TO_DEGREES(headingDeciDegrees));
+    gpsHeadingInitialized = true;
+}

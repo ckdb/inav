@@ -72,6 +72,7 @@ void gpsFakeSet(
     gpsSolDRV.llh.alt = alt;
     gpsSolDRV.groundSpeed = groundSpeed;
     gpsSolDRV.groundCourse = groundCourse;
+    gpsSolDRV.headVeh = groundCourse;
     gpsSolDRV.velNED[X] = velNED_X;
     gpsSolDRV.velNED[Y] = velNED_Y;
     gpsSolDRV.velNED[Z] = velNED_Z;
@@ -80,6 +81,7 @@ void gpsFakeSet(
     gpsSolDRV.flags.validVelNE = true;
     gpsSolDRV.flags.validVelD = true;
     gpsSolDRV.flags.validEPE = true;
+    gpsSolDRV.flags.validHeadVeh = true;
     
     if (time) {
         struct tm* gTime = gmtime(&time);

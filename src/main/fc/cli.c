@@ -3621,6 +3621,23 @@ static void cliGpsPassthrough(char *cmdline)
 
     gpsEnablePassthrough(cliPort);
 }
+
+static void cliHeadVeh(char *cmdline)
+{
+    UNUSED(cmdline);
+
+    cliPrintLinef("headVeh: %d", gpsSol.headVeh);
+    cliPrintLinef("valid : %d", gpsSol.flags.validHeadVeh);
+}
+
+static void cliMag(char *cmdline)
+{
+    UNUSED(cmdline);
+
+    cliPrintLine("Magnetometer:");
+    cliPrintLinef("  raw : %d %d %d", mag.dev.magADCRaw[X], mag.dev.magADCRaw[Y], mag.dev.magADCRaw[Z]);
+    cliPrintLinef("  filt: %d %d %d", (int)mag.magADC[X], (int)mag.magADC[Y], (int)mag.magADC[Z]);
+}
 #endif
 
 static void cliMotor(char *cmdline)
@@ -4861,6 +4878,10 @@ const clicmd_t cmdTable[] = {
 #ifdef USE_GPS
     CLI_COMMAND_DEF("gpspassthrough", "passthrough gps to serial", NULL, cliGpsPassthrough),
     CLI_COMMAND_DEF("gpssats", "show GPS satellites", NULL, cliUbloxPrintSatelites),
+    CLI_COMMAND_DEF("headveh", "show UBX NAV-PVT headVeh", NULL, cliHeadVeh),
+#endif
+#ifdef USE_MAG
+    CLI_COMMAND_DEF("mag", "show magnetometer data", NULL, cliMag),
 #endif
     CLI_COMMAND_DEF("help", NULL, NULL, cliHelp),
 #ifdef USE_LED_STRIP

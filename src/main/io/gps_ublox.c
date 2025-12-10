@@ -663,6 +663,12 @@ static bool gpsParseFrameUBLOX(void)
         gpsSolDRV.eph = gpsConstrainEPE(_buffer.pvt.horizontal_accuracy / 10);
         gpsSolDRV.epv = gpsConstrainEPE(_buffer.pvt.vertical_accuracy / 10);
         gpsSolDRV.hdop = gpsConstrainHDOP(_buffer.pvt.position_DOP);
+        if (_buffer.pvt.fix_status & NAV_PVT_FLAG_HEAD_VEH_VALID) {
+            gpsSolDRV.headVeh = (int16_t)(_buffer.pvt.headVeh / 10000);
+            gpsSolDRV.flags.validHeadVeh = true;
+        } else {
+            gpsSolDRV.flags.validHeadVeh = false;
+        }
         gpsSolDRV.flags.validVelNE = true;
         gpsSolDRV.flags.validVelD = true;
         gpsSolDRV.flags.validEPE = true;

@@ -2059,6 +2059,39 @@ static bool osdDrawSingleElement(uint8_t item)
             break;
         }
 
+    case OSD_HEADVEH:
+        {
+            buff[0] = SYM_HEADING;
+            if (gpsSol.flags.validHeadVeh) {
+                const float headVehDeg = (float)gpsSol.headVeh / 10.0f;
+                const int16_t headVehRounded = lrintf(headVehDeg);
+                const int16_t headVehDisplay = osdGetHeadingAngle((int)headVehRounded);
+                tfp_sprintf(&buff[1], "%3d", headVehDisplay);
+            } else {
+                buff[1] = buff[2] = buff[3] = '-';
+                TEXT_ATTRIBUTES_ADD_BLINK(elemAttr);
+            }
+            buff[4] = SYM_DEGREES;
+            buff[5] = '\0';
+            break;
+        }
+
+    case OSD_COG:
+        {
+            buff[0] = SYM_GROUND_COURSE;
+            if (isGPSHeadingValid()) {
+                const float cogDeg = (float)gpsSol.groundCourse / 10.0f;
+                const int16_t cogDisplay = osdGetHeadingAngle((int)lrintf(cogDeg));
+                tfp_sprintf(&buff[1], "%3d", cogDisplay);
+            } else {
+                buff[1] = buff[2] = buff[3] = '-';
+                TEXT_ATTRIBUTES_ADD_BLINK(elemAttr);
+            }
+            buff[4] = SYM_DEGREES;
+            buff[5] = '\0';
+            break;
+        }
+
     case OSD_COURSE_HOLD_ERROR:
         {
             if (ARMING_FLAG(ARMED) && !FLIGHT_MODE(NAV_COURSE_HOLD_MODE)) {
@@ -4052,6 +4085,12 @@ uint8_t osdIncElementIndex(uint8_t elementIndex)
         if (elementIndex == OSD_NAV_WP_MULTI_MISSION_INDEX) {
             elementIndex = OSD_PILOT_NAME;
         }
+        if (elementIndex == OSD_HEADVEH) {
+            elementIndex = OSD_ITEM_COUNT;
+        }
+        if (elementIndex == OSD_COG) {
+            elementIndex = OSD_ITEM_COUNT;
+        }
     }
 
     if (!sensors(SENSOR_ACC)) {
@@ -4229,6 +4268,8 @@ void pgResetFn_osdLayoutsConfig(osdLayoutsConfig_t *osdLayoutsConfig)
     osdLayoutsConfig->item_pos[0][OSD_SCALED_THROTTLE_POS] = OSD_POS(6, 2);
     osdLayoutsConfig->item_pos[0][OSD_HEADING] = OSD_POS(12, 2);
     osdLayoutsConfig->item_pos[0][OSD_GROUND_COURSE] = OSD_POS(12, 3);
+    osdLayoutsConfig->item_pos[0][OSD_HEADVEH] = OSD_POS(12, 4);
+    osdLayoutsConfig->item_pos[0][OSD_COG] = OSD_POS(12, 5);
     osdLayoutsConfig->item_pos[0][OSD_COURSE_HOLD_ERROR] = OSD_POS(12, 2);
     osdLayoutsConfig->item_pos[0][OSD_COURSE_HOLD_ADJUSTMENT] = OSD_POS(12, 2);
     osdLayoutsConfig->item_pos[0][OSD_CROSS_TRACK_ERROR] = OSD_POS(12, 3);

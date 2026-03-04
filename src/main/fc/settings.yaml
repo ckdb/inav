@@ -1534,7 +1534,7 @@ groups:
         table: imu_inertia_comp_method
       - name: ahrs_gps_yaw_weight
         description: "Arhs gps yaw weight when mag is avaliable, 0 means no gps yaw, 100 means equal weight as compass"
-        default_value: 100
+        default_value: 0
         field: gps_yaw_weight
         min: 0
         max: 500
@@ -2594,7 +2594,7 @@ groups:
         default_value: 500
         field: general.auto_speed
         min: 10
-        max: 2000
+        max: 6000
       - name: nav_min_ground_speed
         description: "Minimum ground speed for navigation flight modes [m/s]. Currently, this only affects fixed wing. Default 7 m/s."
         default_value: 7
@@ -2606,7 +2606,7 @@ groups:
         default_value: 1000
         field: general.max_auto_speed
         min: 10
-        max: 2000
+        max: 6000
       - name: nav_manual_speed
         description: "Maximum speed allowed when processing pilot input for POSHOLD/CRUISE control mode [cm/s] [Multirotor only]"
         default_value: 750
@@ -2880,6 +2880,18 @@ groups:
         default_value: ON
         field: mc.slowDownForTurning
         type: bool
+      - name: nav_mc_max_accel
+        description: "Maximum acceleration (cm/s^2)"
+        default_value: 980
+        field: mc.max_accel
+        min: 0
+        max: 1960
+      - name: nav_mc_max_jerk
+        description: "Maximum jerk (cm/s^3)"
+        default_value: 1700
+        field: mc.max_jerk
+        min: 0
+        max: 5000
       - name: nav_fw_bank_angle
         description: "Max roll angle when rolling / turning in GPS assisted modes, is also restrained by global max_angle_inclination_rll"
         default_value: 35

@@ -464,6 +464,9 @@ typedef struct navConfig_s {
         bool slowDownForTurning;                // Slow down during WP missions when changing heading on next waypoint
         uint8_t althold_throttle_type;          // throttle zero datum type for alt hold
         uint8_t inverted_crash_detection;       // Enables inverted crash detection, setting defines disarm time delay (0 = disabled)
+        // yellowins
+        uint16_t max_accel;
+        uint16_t max_jerk;
     } mc;
 
     struct {
@@ -803,6 +806,7 @@ float navigationGetCrossTrackError(void);
 int32_t getCruiseHeadingAdjustment(void);
 bool isAdjustingPosition(void);
 bool isAdjustingHeading(void);
+void navigationResetHeadingTarget(int32_t heading);
 
 float getEstimatedAglPosition(void);
 bool isEstimatedAglTrusted(void);

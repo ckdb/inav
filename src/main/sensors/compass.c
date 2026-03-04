@@ -46,6 +46,7 @@
 #include "drivers/compass/compass_msp.h"
 #include "drivers/io.h"
 #include "drivers/light_led.h"
+#include "drivers/system.h"
 #include "drivers/time.h"
 
 #include "fc/config.h"
@@ -81,6 +82,8 @@ PG_RESET_TEMPLATE(compassConfig_t, compassConfig,
 );
 
 static bool magUpdatedAtLeastOnce = false;
+static bool compassEverInvalid = false;
+static bool compassResetTriggered = false;
 
 bool compassDetect(magDev_t *dev, magSensor_e magHardwareToUse)
 {
@@ -346,6 +349,9 @@ bool compassIsReady(void)
 
 bool compassIsCalibrationComplete(void)
 {
+    if (detectedSensors[SENSOR_INDEX_MAG] == MAG_FAKE) {
+        return true;
+    }
     if (STATE(COMPASS_CALIBRATED)) {
         return true;
     }
@@ -356,6 +362,9 @@ bool compassIsCalibrationComplete(void)
 
 void compassUpdate(timeUs_t currentTimeUs)
 {
+#ifdef USE_MAG
+    const bool isFakeMag = (detectedSensors[SENSOR_INDEX_MAG] == MAG_FAKE);
+#endif
 #ifdef USE_SIMULATOR
 	if (ARMING_FLAG(SIMULATOR_MODE_HITL)) {
 		magUpdatedAtLeastOnce = true;
@@ -370,15 +379,19 @@ void compassUpdate(timeUs_t currentTimeUs)
 #if defined(SITL_BUILD)
     ENABLE_STATE(COMPASS_CALIBRATED);
 #else
-    // Check magZero
-    if (
-        compassConfig()->magZero.raw[X] == 0 && compassConfig()->magZero.raw[Y] == 0 && compassConfig()->magZero.raw[Z] == 0 &&
-        compassConfig()->magGain[X] == 1024 && compassConfig()->magGain[Y] == 1024 && compassConfig()->magGain[Z] == 1024  
-    ) {
-        DISABLE_STATE(COMPASS_CALIBRATED);
-    }
-    else {
+    if (isFakeMag) {
         ENABLE_STATE(COMPASS_CALIBRATED);
+    } else {
+        // Check magZero
+        if (
+            compassConfig()->magZero.raw[X] == 0 && compassConfig()->magZero.raw[Y] == 0 && compassConfig()->magZero.raw[Z] == 0 &&
+            compassConfig()->magGain[X] == 1024 && compassConfig()->magGain[Y] == 1024 && compassConfig()->magGain[Z] == 1024  
+        ) {
+            DISABLE_STATE(COMPASS_CALIBRATED);
+        }
+        else {
+            ENABLE_STATE(COMPASS_CALIBRATED);
+        }
     }
 #endif
 
@@ -393,97 +406,109 @@ void compassUpdate(timeUs_t currentTimeUs)
         mag.magADC[axis] = mag.dev.magADCRaw[axis];  // int32_t copy to work with
     }
 
-    if (STATE(CALIBRATE_MAG)) {
-        calStartedAt = currentTimeUs;
-
-        for (int axis = 0; axis < 3; axis++) {
-            compassConfigMutable()->magZero.raw[axis] = 0;
-            compassConfigMutable()->magGain[axis] = 1024;
-            magPrev[axis] = 0;
-            magAxisDeviation[axis] = 0;  // Gain is based on the biggest absolute deviation from the mag zero point. Gain computation starts at 0
-        }
-
-        beeper(BEEPER_ACTION_SUCCESS);
-
-        sensorCalibrationResetState(&calState);
-        DISABLE_STATE(CALIBRATE_MAG);
-    }
-
-    if (calStartedAt != 0) {
-        if ((currentTimeUs - calStartedAt) < (compassConfig()->magCalibrationTimeLimit * 1000000)) {
-            LED0_TOGGLE;
-
-            float diffMag = 0;
-            float avgMag = 0;
-
-            for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
-                diffMag += (mag.magADC[axis] - magPrev[axis]) * (mag.magADC[axis] - magPrev[axis]);
-                avgMag += (mag.magADC[axis] + magPrev[axis]) * (mag.magADC[axis] + magPrev[axis]) / 4.0f;
-
-                // Find the biggest sample deviation together with sample' sign
-                if (ABS(mag.magADC[axis]) > ABS(magAxisDeviation[axis])) {
-                    magAxisDeviation[axis] = mag.magADC[axis];
-                }
-
-            }
-
-            // sqrtf(diffMag / avgMag) is a rough approximation of tangent of angle between magADC and magPrev. tan(8 deg) = 0.14
-            if ((avgMag > 0.01f) && ((diffMag / avgMag) > (0.14f * 0.14f))) {
-                sensorCalibrationPushSampleForOffsetCalculation(&calState, mag.magADC);
-
-                for (int axis = 0; axis < 3; axis++) {
-                    magPrev[axis] = mag.magADC[axis];
-                }
-            }
-        } else {
-            float magZerof[3];
-            sensorCalibrationSolveForOffset(&calState, magZerof);
+    if (!isFakeMag) {
+        if (STATE(CALIBRATE_MAG)) {
+            calStartedAt = currentTimeUs;
 
             for (int axis = 0; axis < 3; axis++) {
-                compassConfigMutable()->magZero.raw[axis] = lrintf(magZerof[axis]);
+                compassConfigMutable()->magZero.raw[axis] = 0;
+                compassConfigMutable()->magGain[axis] = 1024;
+                magPrev[axis] = 0;
+                magAxisDeviation[axis] = 0;  // Gain is based on the biggest absolute deviation from the mag zero point. Gain computation starts at 0
             }
 
-            /*
-             * Scale calibration
-             * We use max absolute value of each axis as scale calibration with constant 1024 as base
-             * It is dirty, but worth checking if this will solve the problem of changing mag vector when UAV is tilted
-             */
+            beeper(BEEPER_ACTION_SUCCESS);
+
+            sensorCalibrationResetState(&calState);
+            DISABLE_STATE(CALIBRATE_MAG);
+        }
+
+        if (calStartedAt != 0) {
+            if ((currentTimeUs - calStartedAt) < (compassConfig()->magCalibrationTimeLimit * 1000000)) {
+                LED0_TOGGLE;
+
+                float diffMag = 0;
+                float avgMag = 0;
+
+                for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
+                    diffMag += (mag.magADC[axis] - magPrev[axis]) * (mag.magADC[axis] - magPrev[axis]);
+                    avgMag += (mag.magADC[axis] + magPrev[axis]) * (mag.magADC[axis] + magPrev[axis]) / 4.0f;
+
+                    // Find the biggest sample deviation together with sample' sign
+                    if (ABS(mag.magADC[axis]) > ABS(magAxisDeviation[axis])) {
+                        magAxisDeviation[axis] = mag.magADC[axis];
+                    }
+
+                }
+
+                // sqrtf(diffMag / avgMag) is a rough approximation of tangent of angle between magADC and magPrev. tan(8 deg) = 0.14
+                if ((avgMag > 0.01f) && ((diffMag / avgMag) > (0.14f * 0.14f))) {
+                    sensorCalibrationPushSampleForOffsetCalculation(&calState, mag.magADC);
+
+                    for (int axis = 0; axis < 3; axis++) {
+                        magPrev[axis] = mag.magADC[axis];
+                    }
+                }
+            } else {
+                float magZerof[3];
+                sensorCalibrationSolveForOffset(&calState, magZerof);
+
+                for (int axis = 0; axis < 3; axis++) {
+                    compassConfigMutable()->magZero.raw[axis] = lrintf(magZerof[axis]);
+                }
+
+                /*
+                 * Scale calibration
+                 * We use max absolute value of each axis as scale calibration with constant 1024 as base
+                 * It is dirty, but worth checking if this will solve the problem of changing mag vector when UAV is tilted
+                 */
+                for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
+                    compassConfigMutable()->magGain[axis] = ABS(magAxisDeviation[axis] - compassConfig()->magZero.raw[axis]);
+                }
+
+                calStartedAt = 0;
+                saveConfigAndNotify();
+            }
+        }
+        else {
             for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
-                compassConfigMutable()->magGain[axis] = ABS(magAxisDeviation[axis] - compassConfig()->magZero.raw[axis]);
+                mag.magADC[axis] = (mag.magADC[axis] - compassConfig()->magZero.raw[axis]) * 1024 / compassConfig()->magGain[axis];
             }
-
-            calStartedAt = 0;
-            saveConfigAndNotify();
         }
-    }
-    else {
-        for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
-            mag.magADC[axis] = (mag.magADC[axis] - compassConfig()->magZero.raw[axis]) * 1024 / compassConfig()->magGain[axis];
+
+        if (mag.dev.magAlign.useExternal) {
+            const fpVector3_t v = {
+                .x = mag.magADC[X],
+                .y = mag.magADC[Y],
+                .z = mag.magADC[Z],
+             };
+
+            fpVector3_t rotated;
+
+            rotationMatrixRotateVector(&rotated, &v, &mag.dev.magAlign.externalRotation);
+            applyTailSitterAlignment(&rotated);
+             mag.magADC[X] = rotated.x;
+             mag.magADC[Y] = rotated.y;
+             mag.magADC[Z] = rotated.z;
+
+        } else {
+            // On-board compass
+            applySensorAlignment(mag.magADC, mag.magADC, mag.dev.magAlign.onBoard);
+            applyBoardAlignment(mag.magADC);
         }
-    }
-
-    if (mag.dev.magAlign.useExternal) {
-        const fpVector3_t v = {
-            .x = mag.magADC[X],
-            .y = mag.magADC[Y],
-            .z = mag.magADC[Z],
-         };
-
-        fpVector3_t rotated;
-
-        rotationMatrixRotateVector(&rotated, &v, &mag.dev.magAlign.externalRotation);
-        applyTailSitterAlignment(&rotated);
-         mag.magADC[X] = rotated.x;
-         mag.magADC[Y] = rotated.y;
-         mag.magADC[Z] = rotated.z;
-
-    } else {
-        // On-board compass
-        applySensorAlignment(mag.magADC, mag.magADC, mag.dev.magAlign.onBoard);
-        applyBoardAlignment(mag.magADC);
     }
 
     magUpdatedAtLeastOnce = true;
+
+    const bool compassValidNow = compassIsCalibrationComplete() && compassIsHealthy();
+    if (!compassValidNow) {
+        compassEverInvalid = true;
+    }
+
+    if (compassEverInvalid && compassValidNow && !compassResetTriggered && !ARMING_FLAG(ARMED)) {
+        compassResetTriggered = true;
+        systemReset();
+    }
 }
 
 #endif

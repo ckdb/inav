@@ -2062,35 +2062,71 @@ static bool osdDrawSingleElement(uint8_t item)
     case OSD_HEADVEH:
         {
             buff[0] = SYM_HEADING;
-            if (gpsSol.flags.validHeadVeh) {
-                const float headVehDeg = (float)gpsSol.headVeh / 10.0f;
-                const int16_t headVehRounded = lrintf(headVehDeg);
-                const int16_t headVehDisplay = osdGetHeadingAngle((int)headVehRounded);
-                tfp_sprintf(&buff[1], "%3d", headVehDisplay);
-            } else {
+
+            float headingDeg;
+            if (imuGetRawMagHeadingDegrees(&headingDeg)) {
+                // приводимо до int для відображення
+                const int16_t headingInt = (int16_t)lrintf(headingDeg);
+                const int16_t compassHeadingDisplay = osdGetHeadingAngle((int)headingInt);
+
+                tfp_sprintf(&buff[1], "%3d", compassHeadingDisplay);
+            }
+            else {
                 buff[1] = buff[2] = buff[3] = '-';
                 TEXT_ATTRIBUTES_ADD_BLINK(elemAttr);
             }
+
             buff[4] = SYM_DEGREES;
             buff[5] = '\0';
+            break;
+        }
+        
+    case OSD_CPU_LOAD:
+        {
+            // Format: "xx%yy%zz%ww%"
+            // 4 values from gpsSol.reserved2[0..3], each as 0..100 (uint8_t)
+            // Total length: 12 chars + '\0' = 13, so buff must be >= 13.
+
+            const uint8_t p0 = gpsSol.reserved2[0];
+            const uint8_t p1 = gpsSol.reserved2[1];
+            const uint8_t p2 = gpsSol.reserved2[2];
+            const uint8_t p3 = gpsSol.reserved2[3];
+
+            tfp_sprintf(buff, "%02u%%%02u%%%02u%%%02u%%",
+                        (unsigned)p0, (unsigned)p1, (unsigned)p2, (unsigned)p3);
+
+            break;
+        }
+        
+    case OSD_MEMORY_USAGE:
+        {
+            // Формат: "xxxxMB"
+            tfp_sprintf(buff, "%4uMB", (unsigned)gpsSol.flags3);
+
             break;
         }
 
-    case OSD_COG:
+    case OSD_CAMERA_QUEUE_SIZE:
         {
-            buff[0] = SYM_GROUND_COURSE;
-            if (isGPSHeadingValid()) {
-                const float cogDeg = (float)gpsSol.groundCourse / 10.0f;
-                const int16_t cogDisplay = osdGetHeadingAngle((int)lrintf(cogDeg));
-                tfp_sprintf(&buff[1], "%3d", cogDisplay);
-            } else {
-                buff[1] = buff[2] = buff[3] = '-';
-                TEXT_ATTRIBUTES_ADD_BLINK(elemAttr);
-            }
-            buff[4] = SYM_DEGREES;
-            buff[5] = '\0';
+            tfp_sprintf(buff, "U%1dT%1u", gpsSol.magDec, gpsSol.magAcc);
+
             break;
         }
+    // case OSD_COG:
+    //     {
+    //         buff[0] = SYM_GROUND_COURSE;
+    //         if (isGPSHeadingValid()) {
+    //             const float cogDeg = (float)gpsSol.groundCourse / 10.0f;
+    //             const int16_t cogDisplay = osdGetHeadingAngle((int)lrintf(cogDeg));
+    //             tfp_sprintf(&buff[1], "%3d", cogDisplay);
+    //         } else {
+    //             buff[1] = buff[2] = buff[3] = '-';
+    //             TEXT_ATTRIBUTES_ADD_BLINK(elemAttr);
+    //         }
+    //         buff[4] = SYM_DEGREES;
+    //         buff[5] = '\0';
+    //         break;
+    //     }
 
     case OSD_COURSE_HOLD_ERROR:
         {
@@ -4088,7 +4124,13 @@ uint8_t osdIncElementIndex(uint8_t elementIndex)
         if (elementIndex == OSD_HEADVEH) {
             elementIndex = OSD_ITEM_COUNT;
         }
-        if (elementIndex == OSD_COG) {
+        if (elementIndex == OSD_CPU_LOAD) {
+            elementIndex = OSD_ITEM_COUNT;
+        }
+        if (elementIndex == OSD_MEMORY_USAGE) {
+            elementIndex = OSD_ITEM_COUNT;
+        }
+        if (elementIndex == OSD_CAMERA_QUEUE_SIZE) {
             elementIndex = OSD_ITEM_COUNT;
         }
     }
@@ -4269,7 +4311,9 @@ void pgResetFn_osdLayoutsConfig(osdLayoutsConfig_t *osdLayoutsConfig)
     osdLayoutsConfig->item_pos[0][OSD_HEADING] = OSD_POS(12, 2);
     osdLayoutsConfig->item_pos[0][OSD_GROUND_COURSE] = OSD_POS(12, 3);
     osdLayoutsConfig->item_pos[0][OSD_HEADVEH] = OSD_POS(12, 4);
-    osdLayoutsConfig->item_pos[0][OSD_COG] = OSD_POS(12, 5);
+    osdLayoutsConfig->item_pos[0][OSD_CPU_LOAD] = OSD_POS(12, 5);
+    osdLayoutsConfig->item_pos[0][OSD_MEMORY_USAGE] = OSD_POS(12, 6);
+    osdLayoutsConfig->item_pos[0][OSD_CAMERA_QUEUE_SIZE] = OSD_POS(1, 14);
     osdLayoutsConfig->item_pos[0][OSD_COURSE_HOLD_ERROR] = OSD_POS(12, 2);
     osdLayoutsConfig->item_pos[0][OSD_COURSE_HOLD_ADJUSTMENT] = OSD_POS(12, 2);
     osdLayoutsConfig->item_pos[0][OSD_CROSS_TRACK_ERROR] = OSD_POS(12, 3);

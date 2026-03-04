@@ -33,7 +33,10 @@
 #define NAV_DTERM_CUT_HZ                    10.0f
 #define NAV_VEL_Z_DERIVATIVE_CUT_HZ         5.0f
 #define NAV_VEL_Z_ERROR_CUT_HZ              5.0f
-#define NAV_ACCELERATION_XY_MAX             980.0f  // cm/s/s       // approx 45 deg lean angle
+
+// yellowns: we need very smooth movements, decrease max acceleration
+#define NAV_ACCELERATION_XY_MAX             980.0f //245.0f //490.0f //980.0f  // cm/s/s       // approx 45 deg lean angle
+// #define NAV_ACCELERATION_XY_MAX             980.0f  // cm/s/s       // approx 45 deg lean angle
 
 #define INAV_SURFACE_MAX_DISTANCE           40
 

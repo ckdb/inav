@@ -141,7 +141,11 @@ typedef struct gpsSolutionData_s {
     int16_t groundSpeed;
     int16_t groundCourse;
     int16_t headVeh;
-
+    uint16_t flags3;
+    uint8_t reserved2[4];
+    int16_t magDec;     //  deg   Magnetic declination. Only supported in ADR 4.10 and later. (1e-2)
+    uint16_t magAcc;    //  deg   Magnetic declination accuracy. Only supported in ADR 4.10 and later. (1e-2)
+    
     uint16_t eph;   // horizontal accuracy (cm)
     uint16_t epv;   // vertical accuracy (cm)
 

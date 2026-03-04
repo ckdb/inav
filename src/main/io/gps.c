@@ -95,14 +95,9 @@ gpsStatistics_t   gpsStats;
 gpsSolutionData_t gpsSolDRV;  //filled by driver
 gpsSolutionData_t gpsSol;     //used in the rest of the code
 
-#if defined(USE_FAKE_MAG)
 static bool headVehHeadingSeeded = false;
-static void gpsUpdateFakeMagnetometer(bool timeout)
+static void gpsUpdateHeadVehHeading(bool timeout)
 {
-    if (detectedSensors[SENSOR_INDEX_MAG] != MAG_FAKE) {
-        return;
-    }
-
     if (timeout || !gpsSol.flags.validHeadVeh) {
         headVehHeadingSeeded = false;
         return;
@@ -110,18 +105,31 @@ static void gpsUpdateFakeMagnetometer(bool timeout)
 
     if (!headVehHeadingSeeded) {
         imuForceHeading(gpsSol.headVeh);
+        navigationResetHeadingTarget(DECIDEGREES_TO_CENTIDEGREES(gpsSol.headVeh));
         headVehHeadingSeeded = true;
+    }
+}
+
+#if defined(USE_FAKE_MAG)
+static void gpsUpdateFakeMagnetometer(bool timeout)
+{
+    if (detectedSensors[SENSOR_INDEX_MAG] != MAG_FAKE) {
+        return;
+    }
+
+    if (timeout || !gpsSol.flags.validHeadVeh) {
+        return;
     }
 
     // headVeh is in decidegrees relative to true North. Convert to magnetic heading (body frame expects magnetic).
-    const int16_t decl = compassConfig()->mag_declination; // dddmm
-    const float declDeg = (float)(decl / 100) + ((float)(decl % 100) / 60.0f);
+    //const int16_t decl = compassConfig()->mag_declination; // dddmm
+    //const float declDeg = (float)(decl / 100) + ((float)(decl % 100) / 60.0f);
     const float headingDeg = (float)gpsSol.headVeh / 10.0f;
-    const float headingMagRad = DEGREES_TO_RADIANS(headingDeg - declDeg);
+    const float headingMagRad = DEGREES_TO_RADIANS(headingDeg/*- declDeg*/);
     const float magnitude = 1024.0f;
     // Body-frame measurement of magnetic North is Earth North rotated by -heading
     const int16_t magX = lrintf(magnitude * cos_approx(headingMagRad));
-    const int16_t magY = lrintf(-magnitude * sin_approx(headingMagRad));
+    const int16_t magY = lrintf(magnitude * sin_approx(headingMagRad));
 
     fakeMagSet(magX, magY, 0);
 }
@@ -439,6 +447,8 @@ void gpsProcessNewSolutionData(bool timeout)
 
     // Toggle heartbeat
     gpsSol.flags.gpsHeartbeat = !gpsSol.flags.gpsHeartbeat;
+
+    gpsUpdateHeadVehHeading(timeout);
 
 #if defined(USE_FAKE_MAG)
     gpsUpdateFakeMagnetometer(timeout);

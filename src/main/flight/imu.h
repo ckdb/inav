@@ -82,6 +82,8 @@ void imuUpdateAccelerometer(void);
 float calculateCosTiltAngle(void);
 bool isImuReady(void);
 bool isImuHeadingValid(void);
+bool imuCalculateCompassHeadingCentidegrees(int32_t *headingCd);
+bool imuGetRawMagHeadingDegrees(float *headingDegOut);
 
 void imuTransformVectorBodyToEarth(fpVector3_t * v);
 void imuTransformVectorEarthToBody(fpVector3_t * v);

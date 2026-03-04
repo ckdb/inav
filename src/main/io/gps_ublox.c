@@ -669,6 +669,13 @@ static bool gpsParseFrameUBLOX(void)
         } else {
             gpsSolDRV.flags.validHeadVeh = false;
         }
+        gpsSolDRV.flags3 = _buffer.pvt.flags3;
+        for (size_t i = 0; i < sizeof(_buffer.pvt.reserved2); i++)
+        {
+            gpsSolDRV.reserved2[i] = _buffer.pvt.reserved2[i];
+        }
+        gpsSolDRV.magDec = _buffer.pvt.magDec;
+        gpsSolDRV.magAcc = _buffer.pvt.magAcc;
         gpsSolDRV.flags.validVelNE = true;
         gpsSolDRV.flags.validVelD = true;
         gpsSolDRV.flags.validEPE = true;

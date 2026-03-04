@@ -3633,12 +3633,46 @@ static void cliHeadVeh(char *cmdline)
 static void cliMag(char *cmdline)
 {
     UNUSED(cmdline);
+    const float mx = mag.magADC[X];
+    const float my = mag.magADC[Y];
+
+    float headingRad = atan2f(my, mx);
+    float headingDeg = headingRad * (180.0f / (float)M_PI);
+    if (headingDeg < 0.0f) headingDeg += 360.0f;
+
+    // у десятих градуса
+    int heading10 = (int)lroundf(headingDeg * 10.0f);
+    heading10 %= 3600;
+    if (heading10 < 0) heading10 += 3600;
 
     cliPrintLine("Magnetometer:");
     cliPrintLinef("  raw : %d %d %d", mag.dev.magADCRaw[X], mag.dev.magADCRaw[Y], mag.dev.magADCRaw[Z]);
     cliPrintLinef("  filt: %d %d %d", (int)mag.magADC[X], (int)mag.magADC[Y], (int)mag.magADC[Z]);
+
+    // друк без float
+    cliPrintLinef("  heading: %d.%01d deg", heading10 / 10, heading10 % 10);
 }
 #endif
+
+static void cliCptnCpuUsage(char *cmdline)
+{
+    UNUSED(cmdline);
+     
+    cliPrintLine("CPTN CPU usage (payload.reserved1):");
+    cliPrintLinef("  percent   : %u%% %u%% %u%% %u%%",
+        (unsigned)gpsSol.reserved2[0],
+        (unsigned)gpsSol.reserved2[1],
+        (unsigned)gpsSol.reserved2[2],
+        (unsigned)gpsSol.reserved2[3]
+    );
+}
+
+cliCptnMemoryUsage(char *cmdline)
+{
+    UNUSED(cmdline);
+    cliPrintLine("CPTN Memory usage (payload.reserved2):");
+    cliPrintLinef("  memory MB: %u", (uint16_t)gpsSol.flags3);
+}
 
 static void cliMotor(char *cmdline)
 {
@@ -4883,6 +4917,8 @@ const clicmd_t cmdTable[] = {
 #ifdef USE_MAG
     CLI_COMMAND_DEF("mag", "show magnetometer data", NULL, cliMag),
 #endif
+    CLI_COMMAND_DEF("cpu", "show cptn cpu usage", NULL, cliCptnCpuUsage),
+    CLI_COMMAND_DEF("mem", "show cptn memory usage", NULL, cliCptnMemoryUsage),
     CLI_COMMAND_DEF("help", NULL, NULL, cliHelp),
 #ifdef USE_LED_STRIP
     CLI_COMMAND_DEF("led", "configure leds", NULL, cliLed),

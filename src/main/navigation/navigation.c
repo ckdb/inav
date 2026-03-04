@@ -119,7 +119,7 @@ STATIC_ASSERT(NAV_MAX_WAYPOINTS < 254, NAV_MAX_WAYPOINTS_exceeded_allowable_rang
 PG_REGISTER_ARRAY(navWaypoint_t, NAV_MAX_WAYPOINTS, nonVolatileWaypointList, PG_WAYPOINT_MISSION_STORAGE, 2);
 #endif
 
-PG_REGISTER_WITH_RESET_TEMPLATE(navConfig_t, navConfig, PG_NAV_CONFIG, 7);
+PG_REGISTER_WITH_RESET_TEMPLATE(navConfig_t, navConfig, PG_NAV_CONFIG, 8);
 
 PG_RESET_TEMPLATE(navConfig_t, navConfig,
     .general = {
@@ -201,6 +201,8 @@ PG_RESET_TEMPLATE(navConfig_t, navConfig,
         .slowDownForTurning = SETTING_NAV_MC_WP_SLOWDOWN_DEFAULT,
         .althold_throttle_type = SETTING_NAV_MC_ALTHOLD_THROTTLE_DEFAULT,                        // STICK
         .inverted_crash_detection = SETTING_NAV_MC_INVERTED_CRASH_DETECTION_DEFAULT,             // 0 - disarm time delay for inverted crash detection
+        .max_accel = NAV_ACCELERATION_XY_MAX,
+        .max_jerk = MC_POS_CONTROL_JERK_LIMIT_CMSSS,
     },
 
     // Fixed wing
@@ -3762,6 +3764,12 @@ static void resetHeadingController(void)
     else {
         resetMulticopterHeadingController();
     }
+}
+
+void navigationResetHeadingTarget(int32_t heading)
+{
+    posControl.desiredState.yaw = wrap_36000(heading);
+    resetHeadingController();
 }
 
 static bool adjustHeadingFromRCInput(void)

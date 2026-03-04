@@ -347,46 +347,35 @@ static float imuCalculateMcCogWeight(void)
 }
 
 #if defined(USE_MAG)
-static bool imuCalculateCompassHeadingCentidegrees(int32_t *headingCd)
+
+bool imuGetRawMagHeadingDegrees(float *headingDegOut)
 {
-    if (!sensors(SENSOR_MAG) || !compassIsHealthy() || !compassIsCalibrationComplete() || !compassIsReady()) {
+    if (!sensors(SENSOR_MAG) ||
+        !compassIsHealthy() ||
+        !compassIsCalibrationComplete() ||
+        !compassIsReady()) {
         return false;
     }
 
-    fpVector3_t measuredMagBF = { .v = { mag.magADC[X], mag.magADC[Y], mag.magADC[Z] } };
-    fpVector3_t magEF;
-    quaternionRotateVectorInv(&magEF, &measuredMagBF, &orientation);   // BF -> EF
-    magEF.z = 0.0f;
+    // Беремо просто X та Y магнетометра (в його нативних осях)
+    const float x = (float)mag.magADC[X];
+    const float y = (float)mag.magADC[Y];
 
-    if (magEF.x == 0.0f && magEF.y == 0.0f) {
+    if (x == 0.0f && y == 0.0f) {
         return false;
     }
 
-    const int16_t decl = compassConfig()->mag_declination; // dddmm
-    const float declDeg = (float)(decl / 100) + ((float)(decl % 100) / 60.0f);
-    const float headingDeg = RADIANS_TO_DEGREES(atan2_approx(magEF.y, magEF.x)) + declDeg;
+    // Кут від -180..+180
+    float heading = RADIANS_TO_DEGREES(atan2_approx(y, x));
 
-    *headingCd = wrap_36000(lrintf(headingDeg * 100.0f));
+    // Приводимо до 0..360
+    if (heading < 0.0f)
+        heading += 360.0f;
+    if (heading >= 360.0f)
+        heading -= 360.0f;
+
+    *headingDegOut = heading;
     return true;
-}
-
-static void imuForceHeadingDuringPoshold(void)
-{
-    if (!ARMING_FLAG(ARMED) || !FLIGHT_MODE(NAV_POSHOLD_MODE)) {
-        return;
-    }
-
-    int32_t compassHeadingCd;
-    if (!imuCalculateCompassHeadingCentidegrees(&compassHeadingCd)) {
-        return;
-    }
-
-    const int32_t imuHeadingCd = wrap_36000(DECIDEGREES_TO_CENTIDEGREES(attitude.values.yaw));
-    const int32_t headingErrorCd = ABS(wrap_18000(imuHeadingCd - compassHeadingCd));
-
-    if (headingErrorCd > DEGREES_TO_CENTIDEGREES(10)) {
-        imuForceHeading((int16_t)lrintf(CENTIDEGREES_TO_DECIDEGREES(compassHeadingCd)));
-    }
 }
 #endif
 
@@ -501,7 +490,9 @@ static void imuMahonyAHRSupdate(float dt, const fpVector3_t * gyroBF, const fpVe
             }
         }
         fpVector3_t vErr = { .v = { 0.0f, 0.0f, 0.0f } };
-        vectorScale(&vMagErr, &vMagErr, wMag);
+        const float magTrustBoost = 1.0f; // 5.0f;
+        magWScaler *= 1.0f; // 2.0f;
+        vectorScale(&vMagErr, &vMagErr, wMag * magTrustBoost);
         vectorScale(&vCoGErr, &vCoGErr, wCoG);
         vectorAdd(&vErr, &vMagErr, &vCoGErr);
         // Compute and apply integral feedback if enabled
@@ -794,6 +785,10 @@ static void imuCalculateEstimatedAttitude(float dT)
         useMag = true;
         gpsHeadingInitialized = true;   // GPS heading initialised from MAG, continue on GPS if compass fails
     }
+    if (FLIGHT_MODE(NAV_POSHOLD_MODE)) {
+        // In position hold trust the compass as the primary heading source
+        canUseCOG = false;
+    }
     // Use GPS (if available)
     if (canUseCOG) {
         if (gpsHeadingInitialized) {
@@ -909,9 +904,6 @@ void imuUpdateAttitude(timeUs_t currentTimeUs)
         accGetMeasuredAcceleration(&imuMeasuredAccelBF);  // Calculate accel in body frame in cm/s/s
         imuCheckVibrationLevels();
         imuCalculateEstimatedAttitude(dT);  // Update attitude estimate
-#if defined(USE_MAG)
-        //imuForceHeadingDuringPoshold();
-#endif
     } else {
         acc.accADCf[X] = 0.0f;
         acc.accADCf[Y] = 0.0f;
@@ -949,6 +941,9 @@ void imuSetAttitudeRPY(int16_t roll, int16_t pitch, int16_t yaw)
 void imuForceHeading(int16_t headingDeciDegrees)
 {
     imuComputeQuaternionFromRPY(attitude.values.roll, attitude.values.pitch, headingDeciDegrees);
+    // vGyroDriftEstimate.x = 0.0f;
+    // vGyroDriftEstimate.y = 0.0f;
+    // vGyroDriftEstimate.z = 0.0f;
     resetHeadingHoldTarget(DECIDEGREES_TO_DEGREES(headingDeciDegrees));
     gpsHeadingInitialized = true;
 }
